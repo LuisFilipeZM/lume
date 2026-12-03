@@ -7,7 +7,7 @@ Como rodar, testar e publicar o Lume a partir do código. Para o que o app faz e
 ### Requisitos
 
 - Windows 10 versão 2004 ou mais novo, ou Windows 11
-- [Node.js](https://nodejs.org) 18 ou superior
+- [Node.js](https://nodejs.org) 22.12 ou superior (exigido pelo Electron)
 - [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/), para o link público: `winget install --id Cloudflare.cloudflared`
 
 ### Rodar
@@ -59,7 +59,7 @@ O GitHub Actions gera o executável e a release a partir de uma tag (`.github/wo
    ```
 4. Em **Actions**, o workflow **Release**:
    - confere se a tag bate com o `package.json`;
-   - roda a verificação de tipos e os testes rápidos;
+   - roda a verificação de tipos e todos os testes (rápidos e completos). Se algum falhar, a release não é criada;
    - gera o `.exe`, compacta e calcula o SHA-256;
    - cria a release como **rascunho**.
 5. Em **Releases**, confira o rascunho e clique em **Publish release**. Só depois de publicada a versão é oferecida pela atualização automática.
@@ -90,8 +90,6 @@ Abre em http://127.0.0.1:3000. Por padrão o servidor só aceita conexões desta
 
 ## Testes
 
-Requer Node.js 22 ou mais novo.
-
 ```bash
 npm run typecheck   # verificação de tipos do JavaScript (TypeScript, sem compilar nada)
 npm test            # rápidos (segundos): servidor, senha, bloqueio, túnel, canais e atualizador
@@ -101,7 +99,7 @@ npm run test:all    # tudo
 
 - Os testes completos usam o Playwright. Na primeira vez, rode `npx playwright install chromium`.
 - Eles abrem o app com uma pasta de dados própria, então funcionam mesmo com o Lume aberto.
-- No GitHub, o workflow **Testes** (`.github/workflows/ci.yml`) roda tudo isso a cada envio para a `main` e em pull requests.
+- No GitHub, o workflow **Testes** (`.github/workflows/ci.yml`) roda tudo isso a cada envio para a `main` e em pull requests, **no Linux e no Windows**. O Windows é o que vale para o app: a captura de tela lá funciona de outro jeito, e uma falha pode aparecer só nele.
 - **Verificação de tipos:** o `// @ts-check` não é usado arquivo a arquivo. As configurações ficam em `jsconfig.json` (app, servidor, atualizador) e `web/room/jsconfig.json` (página da sala), e o VS Code usa as mesmas para apontar erros enquanto você edita. Os tipos da API que o app oferece à página ficam em `web/room/types.d.ts`.
 - **No Linux**, rode os completos com um servidor gráfico virtual: `xvfb-run -a npm run test:e2e`.
 
@@ -110,6 +108,15 @@ npm run test:all    # tudo
 - a troca de arquivos e a reabertura da atualização automática.
 
 Nos testes, as telas e o áudio são simulados.
+
+## Dependências
+
+- **Versões:** o `electron` e o `@electron/packager` têm versão exata no `package.json`. Não volte para `latest`: uma versão nova do Electron pode mudar o comportamento da captura de tela sem ninguém perceber.
+- **Atualizações:** o Dependabot (`.github/dependabot.yml`) abre pull requests toda semana para os pacotes npm e as actions dos workflows. As versões minor e patch vêm agrupadas; cada major vem separada.
+- **Ao atualizar o Electron:** só aceite com os testes completos passando no Windows, principalmente os do seletor e o de "captura sem o seletor". O bloqueio em `app/capture/picker.js` (`handleCapturePermission`) depende da ordem em que o Electron chama a permissão e o seletor.
+- **Quem usa só recebe a correção em uma release nova:** o Electron vai dentro do `Lume.exe`. Depois de aceitar uma correção de segurança, publique uma versão.
+- **Falhas conhecidas:** o workflow **Testes** roda `npm audit --omit=dev --audit-level=high`. Ele cobre `ws`, `koffi` e `loopback-capture`, mas **não o Electron**, que é dependência de desenvolvimento. Para incluí-lo, rode `npm audit` sem o `--omit=dev`.
+- **Actions dos workflows:** são fixadas pelo SHA do commit, com a versão em comentário, porque uma tag pode ser movida para outro código.
 
 ## Configuração
 

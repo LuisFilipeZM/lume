@@ -93,7 +93,7 @@ O Lume é um **projeto pessoal, feito para uso entre amigos de confiança**, e n
 - **Credenciais TURN,** se configuradas, são enviadas a todos da sala.
 - **`cloudflared` também é procurado na pasta atual.** Um arquivo falso com esse nome ali seria executado.
 - **Dependências:**
-  - `electron` e o empacotador estão sem versão fixa;
+  - o Electron (o navegador embutido) vai dentro do `Lume.exe`, então uma correção de segurança dele só chega em uma versão nova do Lume. O Dependabot propõe as atualizações toda semana;
   - a captura de áudio usa binários nativos de terceiros (`loopback-capture` e `koffi`), com versões fixadas.
 
 ### Limitações

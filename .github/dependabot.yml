@@ -1,0 +1,23 @@
+# Atualização de dependências: o Dependabot abre pull requests toda semana, e o workflow Testes roda neles.
+# Versões minor e patch vêm juntas em um pull request por ecossistema; cada versão major vem em um separado.
+version: 2
+
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      npm-minor-patch:
+        patterns: ['*']
+        update-types: [minor, patch]
+
+  # as actions dos workflows: atualiza o SHA e a versão do comentário
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions-minor-patch:
+        patterns: ['*']
+        update-types: [minor, patch]
