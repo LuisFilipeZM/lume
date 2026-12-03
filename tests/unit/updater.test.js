@@ -67,13 +67,27 @@ test('download: confere tamanho e SHA-256 e recusa arquivo corrompido ou incompl
   let progresso = 0;
   const r = await u.download(fetch, info, dest, (p) => { progresso = p; });
   assert.equal(r.bytes, zip.length);
-  assert.equal(r.verifiedHash, true);
+  assert.equal(r.sha256, info.sha256);
   assert.equal(progresso, 1);
 
   corromper = true;
   await assert.rejects(u.download(fetch, info, dest), /SHA-256/);
   corromper = false;
   await assert.rejects(u.download(fetch, { ...info, size: zip.length + 10 }, dest), /incompleto/);
+});
+
+test('download: sem o SHA-256 nas notas da release, nem começa a baixar', async () => {
+  const semSha = u.parseRelease({ ...release, body: 'notas sem o hash' });
+  let baixou = false;
+  await assert.rejects(u.download(async () => { baixou = true; }, semSha, path.join(tmp(), 'z.zip')), /SHA-256/);
+  assert.equal(baixou, false);
+});
+
+test('download: erro ao gravar no disco vira erro da atualização, sem travar nem derrubar o app', { timeout: 10000 }, async () => {
+  const dest = path.join(tmp(), 'z.zip');
+  fs.mkdirSync(dest); // no lugar do arquivo há uma pasta: a gravação falha
+  const grande = async () => new Response(new Uint8Array(5e6));
+  await assert.rejects(u.download(grande, { url: 'x', sha256: 'a'.repeat(64) }, dest), { code: 'EISDIR' });
 });
 
 test('extração: encontra a pasta Lume com o Lume.exe', async () => {

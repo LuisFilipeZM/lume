@@ -45,7 +45,9 @@ function attachStream(id, stream) {
   const v = t.querySelector('video');
   if (v.srcObject !== stream) v.srcObject = stream;
   reportViews();
-  if (S.watching.has(id)) {
+  if (S.rewatch.delete(id)) {
+    startWatching(id);         // já assistia antes de a conexão cair
+  } else if (S.watching.has(id)) {
     playWithSound(v);
   } else {
     v.muted = true;            // prévia: sem som

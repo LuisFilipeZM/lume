@@ -33,8 +33,8 @@ async function freePort() {
   });
 }
 
-async function startTestServer() {
-  const srv = await startServer(0, '127.0.0.1');
+async function startTestServer(port = 0) {
+  const srv = await startServer(port, '127.0.0.1');
   return { ...srv, base: `http://127.0.0.1:${srv.port}` };
 }
 

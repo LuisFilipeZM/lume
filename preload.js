@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // página da sala
   getShareInfo: () => ipcRenderer.invoke('get-share-info'), // o que foi escolhido no seletor
   getPublicUrl: () => ipcRenderer.invoke('get-public-url'),
+  onPublicLinkLost: (cb) => ipcRenderer.on('public-link-lost', () => cb()),
   copyText: (text) => ipcRenderer.invoke('copy-text', text),
   onWindowVisibility: (cb) => ipcRenderer.on('window-visibility', (_e, visible) => cb(visible)),
   stopAppAudio: () => ipcRenderer.invoke('app-audio-stop'),

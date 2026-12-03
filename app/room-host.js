@@ -10,6 +10,7 @@ const { ROOT } = require('./paths');
 let serverHandle = null;
 let tunnelProc = null;
 let publicUrl = null;
+let tunnelLost = () => {}; // avisa quando o link público cai sozinho (ligado em index.js)
 
 function findCloudflared() {
   const names = ['cloudflared.exe', 'cloudflared'];
@@ -23,6 +24,14 @@ function findCloudflared() {
   return 'cloudflared'; // procura no PATH
 }
 
+// Desliga o túnel de propósito. tunnelProc é zerado antes, para o 'exit' não ser tratado como queda.
+function stopTunnel() {
+  const proc = tunnelProc;
+  tunnelProc = null;
+  publicUrl = null;
+  try { if (proc) proc.kill(); } catch {}
+}
+
 function startTunnel(local) {
   return new Promise((resolve) => {
     let finished = false;
@@ -33,7 +42,10 @@ function startTunnel(local) {
       clearTimeout(timer);
       resolve(r);
     };
-    timer = setTimeout(() => finish({ error: 'O túnel demorou demais para responder.' }), 30000);
+    timer = setTimeout(() => {
+      stopTunnel(); // senão o link poderia surgir depois de avisarmos que não há link
+      finish({ error: 'O túnel demorou demais para responder.' });
+    }, 30000);
 
     let proc;
     try {
@@ -44,6 +56,7 @@ function startTunnel(local) {
     tunnelProc = proc;
 
     const onData = (buf) => {
+      if (tunnelProc !== proc) return; // já desligado
       for (const m of buf.toString().matchAll(/https:\/\/([a-z0-9-]+)\.trycloudflare\.com/gi)) {
         if (m[1].toLowerCase() !== 'api') {
           publicUrl = m[0];
@@ -59,13 +72,18 @@ function startTunnel(local) {
         : e.message,
     }));
     proc.on('exit', () => {
-      if (tunnelProc === proc) { tunnelProc = null; publicUrl = null; }
+      if (tunnelProc === proc) {
+        const caiu = publicUrl !== null;
+        tunnelProc = null;
+        publicUrl = null;
+        if (caiu) tunnelLost();
+      }
       finish({ error: 'O cloudflared encerrou antes de criar o link.' });
     });
   });
 }
 
-// Inicia o servidor (uma vez) e, se pedido, o túnel. opts: { port, tunnel }
+// Inicia o servidor (uma vez) e deixa o túnel como pedido: ligado ou desligado. opts: { port, tunnel }
 async function start(opts = {}) {
   const port = Number(opts.port) || 3000;
   if (!serverHandle) {
@@ -84,21 +102,34 @@ async function start(opts = {}) {
   state.allowedOrigin = new URL(state.localUrl).origin;
 
   let warning = null;
-  if (opts.tunnel && !publicUrl) {
+  if (!opts.tunnel) {
+    stopTunnel(); // pode ter ficado ligado de uma sala criada antes
+  } else if (!publicUrl) {
     if (state.win) state.win.webContents.send('status', 'Criando link público…');
     const r = await startTunnel(state.localUrl);
     if (r.error) warning = r.error;
   }
-  return { ok: true, publicUrl: opts.tunnel ? publicUrl : null, warning };
+  return { ok: true, publicUrl, warning };
 }
 
+// A sala aberta na janela é a deste computador? Pode ser a de outra pessoa, com a minha ainda no ar.
+function isOwnRoomOpen() {
+  return !!state.localUrl && state.allowedOrigin === new URL(state.localUrl).origin;
+}
+
+// Link público da sala aberta na janela (a sala de outra pessoa não recebe o endereço da minha)
 function getPublicUrl() {
-  return publicUrl;
+  return isOwnRoomOpen() ? publicUrl : null;
+}
+
+/** @param {() => void} cb */
+function onTunnelLost(cb) {
+  tunnelLost = cb;
 }
 
 function shutdown() {
-  try { if (tunnelProc) tunnelProc.kill(); } catch {}
+  stopTunnel();
   try { if (serverHandle) serverHandle.close(); } catch {}
 }
 
-module.exports = { start, getPublicUrl, shutdown };
+module.exports = { start, getPublicUrl, isOwnRoomOpen, onTunnelLost, shutdown };

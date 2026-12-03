@@ -106,6 +106,19 @@ function createTray({ onCheckUpdates, onOpenUpdateLog }) {
   return tray;
 }
 
+// O link público caiu sozinho. O aviso da bandeja aparece mesmo com o Lume escondido atrás de um jogo.
+// ownRoomOpen: a janela está na minha sala, então a página também avisa e atualiza o link mostrado.
+function warnTunnelLost(ownRoomOpen) {
+  if (state.tray && process.platform === 'win32') {
+    state.tray.displayBalloon({
+      iconType: 'warning',
+      title: 'O link público da sala caiu',
+      content: 'Quem entrou por ele perdeu a conexão. Para gerar outro, saia da sala e crie de novo.',
+    });
+  }
+  if (ownRoomOpen && state.win && !state.win.isDestroyed()) state.win.webContents.send('public-link-lost');
+}
+
 // Volta para a tela inicial: nenhuma sala fica autorizada
 function goStart(query) {
   state.allowedOrigin = null;
@@ -125,4 +138,4 @@ function dialogParent() {
   return win && !win.isDestroyed() && win.isVisible() ? win : undefined;
 }
 
-module.exports = { createWindow, showWindow, quitApp, createTray, goStart, openRoom, dialogParent };
+module.exports = { createWindow, showWindow, quitApp, createTray, warnTunnelLost, goStart, openRoom, dialogParent };

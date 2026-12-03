@@ -108,6 +108,14 @@ function iceServers() {
   return list;
 }
 
+// Identificação de cada pessoa na sala. A página cria um segredo ao abrir (session) e o id que os outros
+// veem é derivado dele: quem reconecta volta com o mesmo id, e ninguém consegue se passar por outra
+// pessoa sabendo só o id dela.
+function memberId(session) {
+  if (typeof session !== 'string' || !/^[0-9a-f]{32}$/.test(session)) return crypto.randomUUID().slice(0, 8);
+  return crypto.createHash('sha256').update(session).digest('hex').slice(0, 16);
+}
+
 function send(ws, obj) {
   if (ws.readyState === 1) ws.send(JSON.stringify(obj));
 }
@@ -125,6 +133,9 @@ function startServer(port = 3000, host = '127.0.0.1') {
     const server = http.createServer(handleHttp);
 
     const wss = new WebSocketServer({ server, maxPayload: 64 * 1024 });
+    // O ws repassa os erros do servidor HTTP (ex.: porta ocupada). Sem ninguém ouvindo aqui, o erro
+    // derrubaria o processo antes de chegar ao server.once('error') abaixo, que é quem responde.
+    wss.on('error', () => {});
 
     wss.on('connection', (ws, req) => {
       let me = null;
@@ -175,11 +186,19 @@ function startServer(port = 3000, host = '127.0.0.1') {
             fails.delete(ip);
           }
           members = r.members;
+          const id = memberId(m.session);
+          // reconexão: a conexão antiga pode ainda não ter sido dada como morta (leva até 1 minuto)
+          const old = members.get(id);
+          if (old) {
+            members.delete(id);
+            broadcast(members, { type: 'peer-left', id });
+            old.ws.terminate();
+          }
           if (members.size >= MAX_PER_ROOM) {
             return send(ws, { type: 'error', message: 'Sala cheia.' });
           }
 
-          me = { id: crypto.randomUUID().slice(0, 8), name, sharing: false, ws, room };
+          me = { id, name, sharing: false, ws, room };
           const peers = [...members.values()].map((p) => ({ id: p.id, name: p.name, sharing: p.sharing }));
           members.set(me.id, me);
 
@@ -200,7 +219,7 @@ function startServer(port = 3000, host = '127.0.0.1') {
       });
 
       ws.on('close', () => {
-        if (!me) return;
+        if (!me || members.get(me.id) !== me) return; // nem entrou, ou já voltou por outra conexão
         members.delete(me.id);
         broadcast(members, { type: 'peer-left', id: me.id });
         if (members.size === 0) rooms.delete(me.room);

@@ -10,9 +10,11 @@
 const { BrowserWindow, ipcMain, desktopCapturer } = require('electron');
 const state = require('../state');
 const { PICKER, PICKER_PRELOAD, ICON } = require('../paths');
+const { goStart } = require('../window');
 const appAudio = require('./app-audio');
 
 let pickerWin = null;
+let pickerCalled = false;             // o pedido de captura em andamento chegou ao seletor?
 let lastShare = null;                 // resultado da última escolha, consultado pela página
 const pickerCooldown = new Map();     // origem -> instante até quando novos pedidos são recusados
 
@@ -94,8 +96,35 @@ function showCapturePicker(data, refresh) {
   });
 }
 
+// Permissão 'display-capture' (session.setPermissionRequestHandler).
+// O Electron usa a mesma permissão para o getDisplayMedia, que passa pelo seletor, e para a forma
+// antiga (getUserMedia com chromeMediaSource), que captura a tela e o som do PC sem perguntar nada.
+// Ele não informa qual das duas é, mas no getDisplayMedia chama o seletor dentro do próprio
+// callback(true). Se não chamou, a página é encerrada ali mesmo, antes de receber qualquer imagem.
+function handleCapturePermission(wc, callback, details) {
+  const win = state.win;
+  let origin = '';
+  try { origin = new URL(details.securityOrigin).origin; } catch {}
+  const fromRoom = win && !win.isDestroyed() && wc === win.webContents && details.isMainFrame &&
+    state.allowedOrigin && origin === state.allowedOrigin;
+  if (!fromRoom) {
+    captureLog(`negado (pedido de fora da sala) — ${origin || 'origem desconhecida'}`);
+    return callback(false);
+  }
+  pickerCalled = false;
+  callback(true);
+  if (pickerCalled) return;
+  captureLog(`bloqueado (captura sem passar pelo seletor) — ${origin}`);
+  state.allowedOrigin = null;
+  wc.once('render-process-gone', () => {
+    goStart({ error: 'A sala tentou capturar a sua tela sem passar pelo seletor do Lume. A captura foi bloqueada e você saiu da sala.' }).catch(() => {});
+  });
+  wc.forcefullyCrashRenderer();
+}
+
 // Handler do session.setDisplayMediaRequestHandler
 async function handleDisplayMediaRequest(request, callback) {
+  pickerCalled = true; // precisa ser a primeira linha: handleCapturePermission confere logo em seguida
   let answered = false;
   const reply = (v) => { if (!answered) { answered = true; callback(v); } };
   // a origem pode vir com barra no final ("http://127.0.0.1:3000/"): normaliza
@@ -163,4 +192,4 @@ function consumeShareInfo() {
   return { kind: s.kind, audioChosen: s.audioChosen, audio: s.audio };
 }
 
-module.exports = { handleDisplayMediaRequest, consumeShareInfo };
+module.exports = { handleCapturePermission, handleDisplayMediaRequest, consumeShareInfo };

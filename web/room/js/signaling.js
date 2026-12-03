@@ -26,12 +26,13 @@ export function connect({ room, name, password }, onMessage, onLost) {
   let chain = Promise.resolve();
   sock.onopen = async () => {
     const appVersion = await getAppVersion();
-    sock.send(JSON.stringify({ type: 'join', room, name, password, appVersion }));
+    sock.send(JSON.stringify({ type: 'join', room, name, password, appVersion, session: S.session }));
   };
   sock.onmessage = (ev) => {
     let m;
     try { m = JSON.parse(ev.data); } catch { return; }
-    chain = chain.then(() => onMessage(m)).catch((e) => console.error(e));
+    // mensagem atrasada de uma conexão que já foi trocada por outra: ignora
+    chain = chain.then(() => (S.ws === sock ? onMessage(m) : undefined)).catch((e) => console.error(e));
   };
   sock.onclose = () => {
     if (!S.leaving && !sock.rejected) onLost();

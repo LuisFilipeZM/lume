@@ -6,6 +6,7 @@ interface ElectronAPI {
   getAppVersion?(): Promise<string>;
   getShareInfo(): Promise<{ kind: 'screen' | 'window'; audioChosen: boolean; audio: 'app' | 'system' | 'loopback' | null } | null>;
   getPublicUrl(): Promise<string | null>;
+  onPublicLinkLost(cb: () => void): void;
   copyText(text: string): Promise<boolean>;
   onWindowVisibility(cb: (visible: boolean) => void): void;
   stopAppAudio(): Promise<void>;

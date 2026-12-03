@@ -24,6 +24,12 @@ async function copyText(text) {
 }
 
 export function setupLinkBar() {
+  if (window.electronAPI && window.electronAPI.onPublicLinkLost) {
+    window.electronAPI.onPublicLinkLost(() => {
+      refreshLink();
+      toast('O link público caiu. Para gerar outro, saia da sala e crie de novo.');
+    });
+  }
   $('#linkBox').onclick = () => $('#linkBox').select();
   $('#copyBtn').onclick = async () => {
     const { link, onlyHere } = await getLink();

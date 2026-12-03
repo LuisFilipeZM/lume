@@ -3,6 +3,7 @@
 // No Linux, rode com um servidor gráfico virtual: xvfb-run -a npm run test:e2e
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const http = require('http');
 const { sleep, startTestServer, launchApp, fakeSources, hostRoom } = require('./helpers');
 
 const SOURCES = [
@@ -23,11 +24,49 @@ test('tela inicial mostra a versão e a sala não tem acesso às funções de ca
   const api = await capture(win, () => Object.keys(window.electronAPI));
   for (const proibida of ['getSources', 'selectSource', 'startAppAudio']) assert.ok(!api.includes(proibida), proibida);
   assert.equal(await capture(win, () => typeof window.picker), 'undefined');
-  // forma antiga do Electron de capturar a tela
-  const legado = await capture(win, () => navigator.mediaDevices.getUserMedia({
-    audio: false, video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: 'screen:0:0' } },
-  }).then(() => 'capturou', (e) => e.name));
-  assert.notEqual(legado, 'capturou');
+});
+
+// A forma antiga do Electron de capturar a tela usa a mesma permissão do getDisplayMedia e não abre
+// o seletor. A página é encerrada antes de receber a imagem, e a pessoa volta para a tela inicial.
+test('captura sem o seletor: a sala é encerrada sem receber nada', { timeout: 60000 }, async (t) => {
+  const vazou = [];
+  const espiao = http.createServer((req, res) => { vazou.push(req.url); res.end(); }).listen(0, '127.0.0.1');
+  await new Promise((r) => espiao.once('listening', r));
+  const app = await launchApp();
+  t.after(async () => { await app.cleanup(); espiao.close(); });
+  const win = await app.firstWindow();
+  await win.waitForSelector('#hostBtn');
+  await hostRoom(app, win);
+
+  // de dentro de um iframe: recusado, sem encerrar a sala
+  const iframe = await capture(win, async () => {
+    const f = document.createElement('iframe');
+    document.body.append(f);
+    return f.contentWindow.navigator.mediaDevices.getUserMedia(/** @type {any} */ ({
+      audio: false, video: { mandatory: { chromeMediaSource: 'desktop' } },
+    })).then(() => 'capturou', (e) => e.name);
+  });
+  assert.notEqual(iframe, 'capturou');
+
+  win.evaluate((url) => {
+    for (const audio of [false, { mandatory: { chromeMediaSource: 'desktop' } }]) {
+      navigator.mediaDevices.getUserMedia(/** @type {any} */ ({
+        audio, video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: 'screen:0:0' } },
+      })).then(() => navigator.sendBeacon(url + '/capturou'), () => {});
+    }
+  }, `http://127.0.0.1:${espiao.address().port}`).catch(() => {}); // a página é encerrada durante o comando
+
+  const aviso = () => app.evaluate(async ({ BrowserWindow }) => {
+    const { webContents: wc } = BrowserWindow.getAllWindows()[0];
+    if (!wc.getURL().includes('start.html') || wc.isLoading()) return '';
+    return wc.executeJavaScript('document.querySelector("#msg").textContent');
+  });
+  let texto = '';
+  for (let i = 0; i < 50 && !texto; i++) { await sleep(200); texto = await aviso(); }
+  assert.match(texto, /sem passar pelo seletor/);
+  assert.ok(app.captureLog.some((l) => /bloqueado/.test(l)));
+  await sleep(1000);
+  assert.deepEqual(vazou, [], 'a página não recebeu a captura');
 });
 
 test('canais: a tela inicial e a sala só conseguem chamar os próprios canais', { timeout: 60000 }, async (t) => {

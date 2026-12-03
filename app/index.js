@@ -64,11 +64,13 @@ function startApp() {
   app.whenReady().then(() => {
     if (!gotLock) return;
     session.defaultSession.setDisplayMediaRequestHandler(picker.handleDisplayMediaRequest, { useSystemPicker: false });
-    session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => {
-      cb(['fullscreen', 'display-capture', 'clipboard-sanitized-write'].includes(permission));
+    session.defaultSession.setPermissionRequestHandler((wc, permission, cb, details) => {
+      if (permission === 'display-capture') return picker.handleCapturePermission(wc, cb, details);
+      cb(['fullscreen', 'clipboard-sanitized-write'].includes(permission));
     });
 
     ipc.register();
+    roomHost.onTunnelLost(() => window.warnTunnelLost(roomHost.isOwnRoomOpen()));
     window.createWindow();
     window.createTray({
       onCheckUpdates: () => updates.checkForUpdates({ manual: true }),

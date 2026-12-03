@@ -97,7 +97,7 @@ async function runUpdate(info) {
     const zip = path.join(workDir, info.name);
     const dl = await updater.download(net.fetch, info, zip, (p) =>
       setUpdateProgress(p, `Lume – baixando atualização ${Math.round(p * 100)}%`));
-    updateLog(`download ok: ${dl.bytes} bytes, SHA-256 ${dl.verifiedHash ? 'conferido' : 'não informado na release'}`);
+    updateLog(`download ok: ${dl.bytes} bytes, SHA-256 conferido`);
     setUpdateProgress(2, 'Lume – preparando atualização…'); // 2 = barra "indeterminada"
     const newApp = await updater.extract(zip, path.join(workDir, 'novo'));
     updateLog('extraído em ' + newApp);

@@ -67,7 +67,7 @@ O GitHub Actions gera o executável e a release a partir de uma tag (`.github/wo
 **Se precisar publicar à mão**, o atualizador só reconhece releases neste padrão:
 - tag `vX.Y.Z`, sem marcar "pre-release";
 - anexo `Lume-vX.Y.Z-win-x64.zip`, com a pasta **`Lume`** e o `Lume.exe` dentro;
-- nas notas, a linha:
+- nas notas, a linha abaixo (sem ela, o Lume se recusa a baixar a atualização):
   ```
   SHA-256 de `Lume-vX.Y.Z-win-x64.zip`: `<hash>`
   ```
@@ -94,8 +94,8 @@ Requer Node.js 22 ou mais novo.
 
 ```bash
 npm run typecheck   # verificação de tipos do JavaScript (TypeScript, sem compilar nada)
-npm test            # rápidos (segundos): servidor, senha, bloqueio, canais e atualizador
-npm run test:e2e    # completos (~1 min): sala no navegador e app Electron, incluindo o seletor
+npm test            # rápidos (segundos): servidor, senha, bloqueio, túnel, canais e atualizador
+npm run test:e2e    # completos (~1 min): sala no navegador, reconexão e app Electron, incluindo o seletor
 npm run test:all    # tudo
 ```
 
@@ -140,7 +140,7 @@ updater.js              atualização: consulta, download conferido, extração 
 start.html              tela inicial do app (criar ou entrar em sala)
 web/room/                página da sala (servida pelo server.js, no app e no navegador)
   index.html, room.css  estrutura e visual
-  js/main.js            entrada na sala, mensagens do servidor, liga as partes
+  js/main.js            entrada na sala, reconexão, mensagens do servidor, liga as partes
   js/state.js           estado compartilhado e presets de qualidade
   js/signaling.js       conexão com o servidor
   js/share.js           compartilhar / parar

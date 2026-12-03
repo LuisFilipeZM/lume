@@ -105,7 +105,7 @@ O Lume é um **projeto pessoal, feito para uso entre amigos de confiança**, e n
 ### O que já está protegido
 
 - Vídeo e áudio criptografados de ponta a ponta pelo WebRTC.
-- **Captura só pelo seletor do Lume:** a página não lista telas, não vê miniaturas e não liga o áudio. Pedidos sem clique, de outra origem ou repetidos logo após cancelar são recusados.
+- **Captura só pelo seletor do Lume:** a página não lista telas, não vê miniaturas e não liga o áudio. Pedidos sem clique, de outra origem ou repetidos logo após cancelar são recusados. Se a página tentar capturar por fora do seletor, o Lume a encerra e volta para a tela inicial.
 - **A página da sala fica isolada do sistema:** não tem acesso ao Node.js e não navega para fora da sala.
 - **O servidor só aceita conexões do próprio PC.** Ninguém na rede local acessa a sala sem o link público.
 - Nomes de usuário e de sala são exibidos como texto, sem executar código.

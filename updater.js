@@ -18,6 +18,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { spawn, execFile } = require('child_process');
+const { pipeline } = require('stream/promises');
 
 // No Electron, o "fs" comum enxerga arquivos .asar como pastas. Para copiar o app.asar como arquivo,
 // a troca usa o "original-fs" (fora do Electron, nos testes, cai no fs comum).
@@ -78,7 +79,7 @@ async function checkLatest(fetchImpl, currentVersion, apiUrl = API_LATEST) {
   return { available: compareVersions(info.version, currentVersion) > 0, info };
 }
 
-// Baixa para dest conferindo tamanho e SHA-256. onProgress(0..1)
+// Baixa para dest conferindo tamanho e SHA-256 (sem o SHA-256 nas notas, nem começa). onProgress(0..1)
 /**
  * @param {(url: string, init?: any) => Promise<any>} fetchImpl
  * @param {{ url: string, size?: number, sha256?: string | null }} info
@@ -86,34 +87,30 @@ async function checkLatest(fetchImpl, currentVersion, apiUrl = API_LATEST) {
  * @param {(fraction: number) => void} [onProgress]
  */
 async function download(fetchImpl, info, dest, onProgress = () => {}) {
+  if (!info.sha256) throw new Error('a release não informa o SHA-256, então não dá para conferir o download');
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   const res = await fetchImpl(info.url);
   if (!res.ok || !res.body) throw new Error(`download falhou (${res.status})`);
   const total = info.size || Number(res.headers.get('content-length')) || 0;
   const hash = crypto.createHash('sha256');
-  const out = fs.createWriteStream(dest);
   let received = 0;
-  try {
-    const reader = res.body.getReader();
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      hash.update(value);
-      received += value.length;
-      if (!out.write(value)) await new Promise((r) => out.once('drain', () => r(undefined)));
+  // pipeline: um erro na rede ou no disco (cheio, sem permissão, antivírus) encerra os dois lados e chega aqui
+  await pipeline(res.body, async function* (chunks) {
+    for await (const chunk of chunks) {
+      hash.update(chunk);
+      received += chunk.length;
       if (total) onProgress(Math.min(1, received / total));
+      yield chunk;
     }
-  } finally {
-    await new Promise((r) => out.end(() => r(undefined)));
-  }
+  }, fs.createWriteStream(dest));
   if (info.size && received !== info.size) {
     throw new Error(`arquivo incompleto (${received} de ${info.size} bytes)`);
   }
   const got = hash.digest('hex');
-  if (info.sha256 && got !== info.sha256) {
+  if (got !== info.sha256) {
     throw new Error('o arquivo baixado não confere com o SHA-256 da release');
   }
-  return { bytes: received, sha256: got, verifiedHash: !!info.sha256 };
+  return { bytes: received, sha256: got };
 }
 
 // Extrai o zip. No Windows usa o tar.exe nativo (Windows 10 1803+); fora dele, unzip (só para testes).

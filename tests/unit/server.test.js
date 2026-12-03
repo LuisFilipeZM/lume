@@ -19,14 +19,14 @@ test.after(() => {
 });
 
 // Conecta e entra numa sala. ip: simula o IP real que chega pelo túnel da Cloudflare.
-function join(room, name, password, ip) {
+function join(room, name, password, ip, session) {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(url, ip ? { headers: { 'cf-connecting-ip': ip } } : {});
     open.push(ws);
     const msgs = [];
     const started = Date.now();
     ws.on('error', reject);
-    ws.on('open', () => ws.send(JSON.stringify({ type: 'join', room, name, password })));
+    ws.on('open', () => ws.send(JSON.stringify({ type: 'join', room, name, password, session })));
     ws.on('message', (d) => {
       const m = JSON.parse(d);
       msgs.push(m);
@@ -186,6 +186,34 @@ function joinWithVersion(room, appVersion) {
     });
   });
 }
+
+test('reconexão: volta com o mesmo id e substitui a conexão antiga, mesmo com a sala cheia', async () => {
+  const segredo = 'a1'.repeat(16);
+  const ana = await join('volta', 'Ana');
+  const bia = await join('volta', 'Bia', '', undefined, segredo);
+  for (let i = 0; i < 10; i++) await join('volta', 'P' + i);
+  assert.equal((await join('volta', 'Extra')).m.message, 'Sala cheia.');
+
+  const bia2 = await join('volta', 'Bia', '', undefined, segredo); // a antiga ainda está aberta
+  assert.equal(bia2.m.type, 'welcome');
+  assert.equal(bia2.m.id, bia.m.id, 'mesmo id');
+  assert.equal(bia2.m.peers.length, 11, 'sem a conexão antiga na lista');
+  assert.equal((await nextMessage(ana, 'peer-left')).id, bia.m.id);
+  await wait(200); // a conexão antiga termina de fechar
+  assert.equal(ana.msgs.filter((m) => m.type === 'peer-left').length, 1, 'o fechamento da antiga não tira quem voltou');
+
+  // a sinalização chega na conexão nova
+  ana.ws.send(JSON.stringify({ type: 'signal', to: bia.m.id, data: { oi: 1 } }));
+  assert.deepEqual((await nextMessage(bia2, 'signal')).data, { oi: 1 });
+
+  // saber o id não basta para tomar o lugar: o id não serve como segredo
+  const intruso = await join('outra-sala', 'Intruso', '', undefined, bia.m.id);
+  assert.notEqual(intruso.m.id, bia.m.id);
+});
+
+test('porta ocupada: recusa com o erro certo, sem derrubar o processo', async () => {
+  await assert.rejects(startServer(srv.port, '127.0.0.1'), { code: 'EADDRINUSE' });
+});
 
 test('informa a versão em /versao', async () => {
   const res = await fetch(`http://127.0.0.1:${srv.port}/versao`);

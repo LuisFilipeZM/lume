@@ -29,6 +29,7 @@ input[type=text], input[type=password], select { background: #1e1f22; color: var
 header { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: var(--panel); border-bottom: 1px solid #1e1f22; }
 header .room { font-weight: 700; }
 header .spacer { flex: 1; }
+#connLost { padding: 8px 14px; background: #f0b232; color: #1e1f22; font-size: 14px; font-weight: 600; text-align: center; }
 main { flex: 1; display: flex; min-height: 0; }
 #stage { flex: 1; overflow: hidden; padding: 12px; position: relative; min-width: 0; }
 #grid { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; align-content: center; }
